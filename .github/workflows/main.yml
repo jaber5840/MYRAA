@@ -1,0 +1,74 @@
+name: MYRA APK Builder & Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve Release Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            echo "app_version=$TAG_VER" >> "$GITHUB_OUTPUT"
+          else
+            GRADLE_VER=$(grep 'versionName =' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+            GRADLE_VER="${GRADLE_VER:-2.7}"
+            echo "app_version=$GRADLE_VER" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore Debug Keystore
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Build APK
+        env:
+          APP_VERSION_NAME: ${{ steps.version.outputs.app_version }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK for Release
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/MYRA-v${{ steps.version.outputs.app_version }}.apk"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MYRA-APK
+          path: app/build/outputs/apk/debug/MYRA-v*.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.version.outputs.app_version }}"
+          name: "MYRA v${{ steps.version.outputs.app_version }}"
+          generate_release_notes: true
+          overwrite_files: true
+          files: app/build/outputs/apk/debug/MYRA-v*.apk

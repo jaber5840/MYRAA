@@ -1,0 +1,8 @@
+{
+  "name": "MYRA",
+  "description": "Intelligent Voice & Device Assistant v2.7",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
